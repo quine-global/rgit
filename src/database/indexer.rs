@@ -235,6 +235,9 @@ fn update_repository_reflog(
     }
 }
 
+/// How big a write batch may grow before it is written out mid-chunk.
+const MAX_BATCH_BYTES: usize = 64 * 1024 * 1024;
+
 #[instrument(skip(reference, db_repository, db, git_repository))]
 #[allow(clippy::too_many_arguments)]
 fn branch_index_update(
@@ -319,6 +322,14 @@ fn branch_index_update(
             )?;
 
             i += 1;
+
+            // A commit whose tree gains or loses a path indexes every path in
+            // it: 150k in LLVM, so 250 such commits held in one batch came to
+            // 14 GB. Write out early once the batch is big.
+            if batch.size_in_bytes() >= MAX_BATCH_BYTES {
+                commit_tree.update_counter(tree_len + i, &mut batch)?;
+                db.write_without_wal(std::mem::take(&mut batch))?;
+            }
         }
 
         commit_tree.update_counter(tree_len + i, &mut batch)?;
