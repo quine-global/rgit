@@ -88,6 +88,13 @@ pub struct Args {
     /// Configures the metadata refresh interval (eg. "never" or "60s")
     #[clap(long, default_value_t = RefreshInterval::Duration(Duration::from_secs(300)))]
     refresh_interval: RefreshInterval,
+    /// Index only the most recent N commits of each branch and tag (default: all of them).
+    ///
+    /// rgit keeps a separate index of the history of every branch and tag, so a big repository
+    /// with many of them (LLVM: 610k commits, 1,543 branches and tags) takes hours and tens of GB
+    /// to index in full. Pages for older commits than the indexed ones aren't listed.
+    #[clap(long)]
+    max_commits_per_ref: Option<usize>,
     /// Configures the request timeout.
     #[clap(long, default_value_t = Duration::from_secs(10).into())]
     request_timeout: humantime::Duration,
@@ -144,6 +151,7 @@ async fn main() -> Result<(), anyhow::Error> {
         args.scan_path.clone(),
         args.repository_list.clone(),
         args.refresh_interval,
+        args.max_commits_per_ref,
     );
 
     let css = {
@@ -307,13 +315,19 @@ async fn run_indexer(
     scan_path: PathBuf,
     repository_list: Option<PathBuf>,
     refresh_interval: RefreshInterval,
+    max_commits_per_ref: Option<usize>,
 ) -> Result<(), tokio::task::JoinError> {
     let (indexer_wakeup_send, mut indexer_wakeup_recv) = mpsc::channel(10);
 
     std::thread::spawn(move || {
         loop {
             info!("Running periodic index");
-            crate::database::indexer::run(&scan_path, repository_list.as_deref(), &db);
+            crate::database::indexer::run(
+                &scan_path,
+                repository_list.as_deref(),
+                &db,
+                max_commits_per_ref,
+            );
             info!("Finished periodic index");
 
             if indexer_wakeup_recv.blocking_recv().is_none() {

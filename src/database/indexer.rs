@@ -32,14 +32,19 @@ use crate::{
 
 use super::schema::tree::{SortedTree, SortedTreeItem, Tree, TreeItem, TreeItemKind, TreeKey};
 
-pub fn run(scan_path: &Path, repository_list: Option<&Path>, db: &Arc<rocksdb::DB>) {
+pub fn run(
+    scan_path: &Path,
+    repository_list: Option<&Path>,
+    db: &Arc<rocksdb::DB>,
+    max_commits_per_ref: Option<usize>,
+) {
     let span = info_span!("index_update");
     let _entered = span.enter();
 
     info!("Starting index update");
 
     update_repository_metadata(scan_path, repository_list, db);
-    update_repository_reflog(scan_path, db.clone());
+    update_repository_reflog(scan_path, db.clone(), max_commits_per_ref);
     update_repository_tags(scan_path, db.clone());
 
     info!("Flushing to disk");
@@ -142,7 +147,11 @@ fn find_last_committed_time(repo: &gix::Repository) -> Result<OffsetDateTime, an
 }
 
 #[instrument(skip(db))]
-fn update_repository_reflog(scan_path: &Path, db: Arc<rocksdb::DB>) {
+fn update_repository_reflog(
+    scan_path: &Path,
+    db: Arc<rocksdb::DB>,
+    max_commits_per_ref: Option<usize>,
+) {
     let repos = match Repository::fetch_all(&db) {
         Ok(v) => v,
         Err(error) => {
@@ -214,6 +223,7 @@ fn update_repository_reflog(scan_path: &Path, db: Arc<rocksdb::DB>) {
                 &git_repository,
                 false,
                 &submodules,
+                max_commits_per_ref,
             ) {
                 error!(%error, "Failed to update reflog for {relative_path}@{:?}", valid_references.last());
             }
@@ -226,6 +236,7 @@ fn update_repository_reflog(scan_path: &Path, db: Arc<rocksdb::DB>) {
 }
 
 #[instrument(skip(reference, db_repository, db, git_repository))]
+#[allow(clippy::too_many_arguments)]
 fn branch_index_update(
     reference: &mut Reference<'_>,
     relative_path: &str,
@@ -234,6 +245,7 @@ fn branch_index_update(
     git_repository: &gix::Repository,
     force_reindex: bool,
     submodules: &BTreeMap<PathBuf, Url>,
+    max_commits_per_ref: Option<usize>,
 ) -> Result<(), anyhow::Error> {
     info!("Refreshing indexes");
 
@@ -257,9 +269,11 @@ fn branch_index_update(
     };
 
     // TODO: stop collecting into a vec
+    // Newest first, so a cap keeps the most recent commits; then oldest first for indexing.
     let revwalk = git_repository
         .rev_walk([commit.id().detach()])
         .all()?
+        .take(max_commits_per_ref.unwrap_or(usize::MAX))
         .collect::<Vec<_>>()
         .into_iter()
         .rev();
@@ -322,6 +336,7 @@ fn branch_index_update(
             git_repository,
             true,
             submodules,
+            max_commits_per_ref,
         );
     }
 
