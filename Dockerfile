@@ -1,4 +1,4 @@
-FROM nixos/nix:latest AS builder
+FROM docker.io/nixos/nix:latest AS builder
 
 WORKDIR /app
 COPY . .
