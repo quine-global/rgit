@@ -56,8 +56,13 @@
           inherit helix;
           # Go templates' grammar: the commit Helix pins is gone from GitHub
           # (dannylongeuay/tree-sitter-go-template, 404), and every build
-          # failed on it. The other 201 grammars still download.
-          includeGrammarIf = grammar: grammar.name != "gotmpl";
+          # failed on it. ngalaiko's is the original that one forked; this is
+          # its last commit at tree-sitter ABI 14 (newer ones are ABI 15,
+          # which rgit's tree-sitter refuses at startup).
+          grammarSources.gotmpl = {
+            git = "https://github.com/ngalaiko/tree-sitter-go-template";
+            rev = "5f19a36bb1eebb30454e277b222b278ceafed0dd";
+          };
         };
         commonArgs = {
           inherit src;

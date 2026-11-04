@@ -3,6 +3,9 @@
 , lib
 , runCommand
 , includeGrammarIf ? _: true
+  # Replacement sources ({ git = …; rev = …; }) for grammars, by name: for
+  # one whose pinned commit Helix's languages.toml points at is gone.
+, grammarSources ? { }
 , grammarOverlays ? [ ]
 , helix
 , ...
@@ -31,7 +34,11 @@ let
     else if languagesConfig?use-grammars.except then
       !(builtins.elem grammar.name languagesConfig.use-grammars.except)
     else true;
-  grammarsToUse = builtins.filter useGrammar languagesConfig.grammar;
+  withSource = grammar:
+    if grammarSources ? ${grammar.name}
+    then grammar // { source = grammarSources.${grammar.name}; }
+    else grammar;
+  grammarsToUse = map withSource (builtins.filter useGrammar languagesConfig.grammar);
   gitGrammars = builtins.filter isGitGrammar grammarsToUse;
   buildGrammar = grammar:
     let
