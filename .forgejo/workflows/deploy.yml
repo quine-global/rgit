@@ -32,7 +32,7 @@ jobs:
       - uses: https://forge.in.quineglobal.com/quine-global/site-image@v1
         with:
           image: forge.in.quineglobal.com/quine-global/rgit
-          infra-file: nixos/linux.nix
+          infra-file: nixos/rgit.nix
           name: rgit
           platform: linux/arm64
           registry-username: ${{ secrets.REGISTRY_USERNAME }}
