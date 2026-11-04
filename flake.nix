@@ -52,7 +52,13 @@
             ./build.rs
           ];
         };
-        rgit-grammar = pkgs.callPackage ./grammars.nix { inherit helix; };
+        rgit-grammar = pkgs.callPackage ./grammars.nix {
+          inherit helix;
+          # Go templates' grammar: the commit Helix pins is gone from GitHub
+          # (dannylongeuay/tree-sitter-go-template, 404), and every build
+          # failed on it. The other 201 grammars still download.
+          includeGrammarIf = grammar: grammar.name != "gotmpl";
+        };
         commonArgs = {
           inherit src;
           strictDeps = true;
