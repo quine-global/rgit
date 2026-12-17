@@ -260,6 +260,25 @@ fn branch_index_update(
 
     let commit = reference.peel_to_commit()?;
 
+    // A count with no commit at its end: the index lost writes (before they
+    // went through the write-ahead log, a killed rgit lost whatever RocksDB
+    // hadn't flushed yet, and the page showed "Branch not found" until the
+    // branch moved). Start this branch over.
+    if !force_reindex && commit_tree.len()? > 0 && commit_tree.fetch_latest_one()?.is_none() {
+        warn!("Index of {relative_path} has a commit count but not its commits, reindexing");
+
+        return branch_index_update(
+            reference,
+            relative_path,
+            db_repository,
+            db,
+            git_repository,
+            true,
+            submodules,
+            max_commits_per_ref,
+        );
+    }
+
     let latest_indexed = if let Some(latest_indexed) = commit_tree.fetch_latest_one()? {
         if commit.id().as_bytes() == latest_indexed.get().hash.as_slice() {
             info!("No commits since last index");
@@ -328,12 +347,12 @@ fn branch_index_update(
             // 14 GB. Write out early once the batch is big.
             if batch.size_in_bytes() >= MAX_BATCH_BYTES {
                 commit_tree.update_counter(tree_len + i, &mut batch)?;
-                db.write_without_wal(std::mem::take(&mut batch))?;
+                db.write(std::mem::take(&mut batch))?;
             }
         }
 
         commit_tree.update_counter(tree_len + i, &mut batch)?;
-        db.write_without_wal(batch)?;
+        db.write(batch)?;
     }
 
     if !seen && !force_reindex {
@@ -581,7 +600,7 @@ fn tag_index_update(
             &mut Xxh3::new(),
             submodules,
         )?;
-        tag_tree.db.write_without_wal(batch)?;
+        tag_tree.db.write(batch)?;
         Some(tree_id)
     } else {
         None
