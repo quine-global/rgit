@@ -95,6 +95,12 @@ pub struct Args {
     /// to index in full. Pages for older commits than the indexed ones aren't listed.
     #[clap(long)]
     max_commits_per_ref: Option<usize>,
+    /// Leave out repositories whose path relative to `scan_path` matches this glob (eg.
+    /// `mirrors/*` or `**/*-private.git`; `*` doesn't cross `/`). May be given more than once.
+    ///
+    /// A repository already in the index stays listed until the index is rebuilt.
+    #[clap(long = "scan-exclude", value_name = "GLOB")]
+    scan_exclude: Vec<String>,
     /// Configures the request timeout.
     #[clap(long, default_value_t = Duration::from_secs(10).into())]
     request_timeout: humantime::Duration,
@@ -146,10 +152,24 @@ async fn main() -> Result<(), anyhow::Error> {
 
     let db = open_db(&args)?;
 
+    let scan_exclude = {
+        let mut set = globset::GlobSetBuilder::new();
+        for pattern in &args.scan_exclude {
+            set.add(
+                globset::GlobBuilder::new(pattern)
+                    .literal_separator(true)
+                    .build()
+                    .with_context(|| format!("Invalid --scan-exclude glob {pattern:?}"))?,
+            );
+        }
+        Arc::new(set.build()?)
+    };
+
     let indexer_wakeup_task = run_indexer(
         db.clone(),
         args.scan_path.clone(),
         args.repository_list.clone(),
+        scan_exclude,
         args.refresh_interval,
         args.max_commits_per_ref,
     );
@@ -314,6 +334,7 @@ async fn run_indexer(
     db: Arc<rocksdb::DB>,
     scan_path: PathBuf,
     repository_list: Option<PathBuf>,
+    scan_exclude: Arc<globset::GlobSet>,
     refresh_interval: RefreshInterval,
     max_commits_per_ref: Option<usize>,
 ) -> Result<(), tokio::task::JoinError> {
@@ -325,6 +346,7 @@ async fn run_indexer(
             crate::database::indexer::run(
                 &scan_path,
                 repository_list.as_deref(),
+                &scan_exclude,
                 &db,
                 max_commits_per_ref,
             );

@@ -2456,6 +2456,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "gix",
+ "globset",
  "hashbrown",
  "httparse",
  "humantime",

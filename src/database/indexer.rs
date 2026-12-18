@@ -35,6 +35,7 @@ use super::schema::tree::{SortedTree, SortedTreeItem, Tree, TreeItem, TreeItemKi
 pub fn run(
     scan_path: &Path,
     repository_list: Option<&Path>,
+    scan_exclude: &globset::GlobSet,
     db: &Arc<rocksdb::DB>,
     max_commits_per_ref: Option<usize>,
 ) {
@@ -43,7 +44,7 @@ pub fn run(
 
     info!("Starting index update");
 
-    update_repository_metadata(scan_path, repository_list, db);
+    update_repository_metadata(scan_path, repository_list, scan_exclude, db);
     update_repository_reflog(scan_path, db.clone(), max_commits_per_ref);
     update_repository_tags(scan_path, db.clone());
 
@@ -56,8 +57,13 @@ pub fn run(
     info!("Finished index update");
 }
 
-#[instrument(skip(db))]
-fn update_repository_metadata(scan_path: &Path, repository_list: Option<&Path>, db: &rocksdb::DB) {
+#[instrument(skip(scan_exclude, db))]
+fn update_repository_metadata(
+    scan_path: &Path,
+    repository_list: Option<&Path>,
+    scan_exclude: &globset::GlobSet,
+    db: &rocksdb::DB,
+) {
     let mut discovered = Vec::new();
     discover_repositories(scan_path, repository_list, &mut discovered);
 
@@ -65,6 +71,10 @@ fn update_repository_metadata(scan_path: &Path, repository_list: Option<&Path>, 
         let Some(relative) = get_relative_path(scan_path, &repository_path) else {
             continue;
         };
+
+        if scan_exclude.is_match(relative) {
+            continue;
+        }
 
         let id = match Repository::open(db, relative) {
             Ok(v) => v.map_or_else(RepositoryId::new, |v| {
