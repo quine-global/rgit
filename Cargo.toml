@@ -12,7 +12,7 @@ members = ["tree-sitter-grammar-repository"]
 [dependencies]
 anyhow = "1.0"
 arc-swap = "1.7"
-askama = { version = "0.13.0", default-features = false, features = [
+askama = { version = "0.16.1", default-features = false, features = [
   "derive",
   "std",
 ] }
@@ -22,7 +22,7 @@ axum = { version = "0.8", default-features = false, features = [
   "tokio",
   "http1",
 ] }
-axum-extra = { version = "0.10", default-features = false }
+axum-extra = { version = "0.12", default-features = false }
 basic-toml = "0.1"
 bytes = "1.5"
 clap = { version = "4.5.37", default-features = false, features = [
@@ -33,14 +33,14 @@ clap = { version = "4.5.37", default-features = false, features = [
   "help",
   "usage",
 ] }
-comrak = { version = "0.38.0", default-features = false }
+comrak = { version = "0.55.0", default-features = false }
 const-hex = "1.14"
 const_format = "0.2"
 flate2 = "1.0"
 futures-util = "0.3"
 globset = "0.4"
 percent-encoding = "2.3"
-gix = { version = "0.73", default-features = false, features = [
+gix = { version = "0.85", default-features = false, features = [
   "tracing",
   "parallel",
   "blob-diff",
@@ -52,27 +52,27 @@ hashbrown = { version = "0.14", default-features = false, features = [
 ] }
 httparse = "1.10"
 humantime = "2.2"
-itertools = "0.12.1"
-linkify = "0.10.0"
+itertools = "0.13.0"
+linkify = "0.12.0"
 md5 = "0.8"
 memchr = "2.7"
 moka = { version = "0.12.11", features = ["future"] }
 path-clean = "1.0.1"
-rand = "0.9.2"
+rand = "0.10.5"
 rkyv = { version = "0.8", features = [
   "bytecheck",
   "alloc",
 ], default-features = false }
-rocksdb = { version = "0.24", default-features = false, features = ["snappy"] }
+rocksdb = { version = "0.25", default-features = false, features = ["snappy"] }
 serde = { version = "1.0", features = ["derive", "rc"] }
 simdutf8 = "0.1.5"
 tar = { version = "0.4", default-features = false }
 time = { version = "0.3", features = ["serde", "formatting"] }
-timeago = { version = "0.4.2", default-features = false }
+timeago = { version = "0.6.1", default-features = false }
 tokio = { version = "1.48", features = ["full", "tracing"] }
 tokio-stream = "0.1"
 tokio-util = { version = "0.7.17", features = ["io"] }
-tower-http = { version = "0.6", features = ["cors", "timeout"] }
+tower-http = { version = "0.7", features = ["cors", "timeout"] }
 tower-layer = "0.3"
 tower-service = "0.3"
 tracing = "0.1"
@@ -83,19 +83,19 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
   "fmt",
 ] }
 tree-sitter-grammar-repository = { path = "./tree-sitter-grammar-repository" }
-tree-sitter-highlight = "0.26"
+tree-sitter-highlight = "0.27"
 unix_mode = "0.1"
 uuid = { version = "1.11", features = ["v4"] }
 v_htmlescape = { version = "0.15", features = ["bytes-buf"] }
 xxhash-rust = { version = "0.8.15", features = ["const_xxh3", "xxh3"] }
-yoke = { version = "0.7.5", features = ["derive"] }
+yoke = { version = "0.8.3", features = ["derive"] }
 
 [features]
 zlib-ng = ["flate2/zlib-ng", "gix/zlib-ng"]
 
 [build-dependencies]
 anyhow = "1.0"
-rsass = "0.28.0"
+rsass = "0.29.2"
 
 [package.metadata.deb]
 section = "web"
