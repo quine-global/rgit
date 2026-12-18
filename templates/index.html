@@ -2,13 +2,13 @@
 
 {% block content %}
     <div class="table-responsive">
-    <table class="repositories">
+    <table class="repositories repo-index">
         <thead>
         <tr>
-            <th>Name</th>
-            <th>Description</th>
-            <th>Owner</th>
-            <th>Idle</th>
+            <th class="name">Name</th>
+            <th class="description">Description</th>
+            <th class="owner">Owner</th>
+            <th class="idle">Idle</th>
         </tr>
         </thead>
 
@@ -21,12 +21,12 @@
             {%- for repository in repositories %}
             {% set repository = repository.1.get() %}
             <tr class="{% if !path.is_empty() %}has-parent{% endif %}">
-                <td>
+                <td class="name">
                     <a href="/{% if !path.is_empty() %}{{ path }}/{% endif %}{{ repository.name }}">
                         {{- repository.name -}}
                     </a>
                 </td>
-                <td>
+                <td class="description">
                     <a href="/{% if !path.is_empty() %}{{ path }}/{% endif %}{{ repository.name }}">
                         {%- if let Some(description) = repository.description.as_ref() -%}
                             {{- description -}}
@@ -35,14 +35,14 @@
                         {%- endif -%}
                     </a>
                 </td>
-                <td>
+                <td class="owner">
                     <a href="/{% if !path.is_empty() %}{{ path }}/{% endif %}{{ repository.name }}">
                         {%- if let Some(owner) = repository.owner.as_ref() -%}
                             {{- owner -}}
                         {%- endif -%}
                     </a>
                 </td>
-                <td>
+                <td class="idle">
                     <a href="/{% if !path.is_empty() %}{{ path }}/{% endif %}{{ repository.name }}">
                         <time datetime="{{ repository.last_modified|format_time }}" title="{{ repository.last_modified|format_time }}">
                             {{- repository.last_modified|timeago -}}

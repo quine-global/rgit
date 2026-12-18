@@ -120,3 +120,83 @@ table.commit-info {
     padding: 0.1em 1em 0.1em 0.1em;
   }
 }
+
+// The index: a long description wraps in its column, which takes the
+// width the others leave, so the table never outgrows the page. On narrow
+// screens each repository is a card: name and idle time, then the
+// description, then the owner.
+table.repo-index {
+  th.description, td.description {
+    width: 100%;
+  }
+
+  td.description {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 40rem) {
+    thead {
+      display: none;
+    }
+
+    &, tbody {
+      display: block;
+      width: 100%;
+    }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      grid-template-areas:
+        "name idle"
+        "description description"
+        "owner owner";
+      column-gap: 0.5rem;
+      height: auto;
+      padding: 0.4rem 0.5rem;
+
+      &.has-parent {
+        padding-left: 1rem;
+
+        td:first-of-type {
+          padding-left: 0;
+        }
+      }
+    }
+
+    td {
+      display: block;
+      padding: 0;
+      white-space: normal;
+    }
+
+    td.repo-section {
+      grid-column: 1 / -1;
+    }
+
+    td.name {
+      grid-area: name;
+      font-weight: bold;
+      overflow-wrap: anywhere;
+    }
+
+    td.idle {
+      grid-area: idle;
+    }
+
+    td.description {
+      grid-area: description;
+      width: auto;
+    }
+
+    td.owner {
+      grid-area: owner;
+      font-size: 85%;
+    }
+
+    td.idle a, td.owner a {
+      color: #888;
+    }
+  }
+}
