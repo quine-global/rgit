@@ -3154,7 +3154,7 @@ dependencies = [
  "quote",
  "regex",
  "serde",
- "syn 2.0.119",
+ "syn 3.0.3",
  "threadpool",
  "tree-sitter-language",
 ]
