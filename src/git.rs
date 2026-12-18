@@ -81,7 +81,9 @@ pub fn linkify(text: &BStr) -> BString {
 type ReadmeCacheKey = (PathBuf, Option<Arc<str>>);
 
 pub struct Git {
-    commits: Cache<(ObjectId, bool), Arc<Commit>, hashbrown::hash_map::DefaultHashBuilder>,
+    /// By commit, the commit its diff starts from (None: its first
+    /// parent) and whether it's highlighted.
+    commits: Cache<(ObjectId, Option<ObjectId>, bool), Arc<Commit>, hashbrown::hash_map::DefaultHashBuilder>,
     readme_cache: Cache<
         ReadmeCacheKey,
         Option<(ReadmeFormat, Arc<str>)>,
@@ -357,7 +359,8 @@ impl OpenRepository {
             let commit = head
                 .peel_to_commit()
                 .context("Couldn't find commit HEAD of repository refers to")?;
-            let (diff_output, diff_stats) = fetch_diff_and_stats(&repo, &commit, highlighted)?;
+            let (diff_output, diff_stats) =
+                fetch_diff_and_stats(&repo, &commit, None, highlighted)?;
 
             let oid = take_oid(commit.id)?;
             let inner = Yoke::try_attach_to_cart(commit.detach().data, |commit| {
@@ -429,37 +432,52 @@ impl OpenRepository {
         Ok(())
     }
 
+    /// A commit id, or a branch or tag name (main, v1.0, tags/v1.0),
+    /// peeled to its commit. Only refs: not the rest of rev-parse's
+    /// syntax, some of which (`:/text`) searches the whole history.
+    /// A commit hash (full, or 6 characters or more) or a branch or tag
+    /// name, as the commit it names (resolve_commit_id).
+    async fn resolve_commit(self: &Arc<Self>, name: &str) -> Result<ObjectId, Arc<anyhow::Error>> {
+        let is_full_hash = name.len() == gix::hash::Kind::Sha1.len_in_hex();
+        let name = name.to_string();
+        let this = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let repo = this.repo.to_thread_local();
+            resolve_commit_id(&repo, &name, is_full_hash)
+        })
+        .await
+        .context("Failed to join Tokio task")
+        .map_err(Arc::new)?
+        .map_err(Arc::new)
+    }
+
+    /// The commit, with its diff from `base` (a commit id or ref; None:
+    /// its first parent).
     #[instrument(skip(self))]
     pub async fn commit(
         self: Arc<Self>,
         commit: &str,
+        base: Option<&str>,
         highlighted: bool,
     ) -> Result<Arc<Commit>, Arc<anyhow::Error>> {
-        let is_full_hash = commit.len() == gix::hash::Kind::Sha1.len_in_hex();
-        let commit = commit.to_string();
+        let commit = self.resolve_commit(commit).await?;
+        let base = match base {
+            Some(base) => Some(self.resolve_commit(base).await?),
+            None => None,
+        };
 
         let git = self.git.clone();
 
-        let commit_id = {
-            let self_clone = self.clone();
-            tokio::task::spawn_blocking(move || {
-                let repo = self_clone.repo.to_thread_local();
-                resolve_commit_id(&repo, &commit, is_full_hash)
-            })
-            .await
-            .context("Failed to join Tokio task")?
-            .map_err(Arc::new)?
-        };
-
         git.commits
-            .try_get_with((commit_id, highlighted), async move {
+            .try_get_with((commit, base, highlighted), async move {
                 tokio::task::spawn_blocking(move || {
                     let repo = self.repo.to_thread_local();
 
-                    let commit = repo.find_commit(commit_id)?;
+                    let commit = repo.find_commit(commit)?;
+                    let base = base.map(|base| repo.find_commit(base)).transpose()?;
 
                     let (diff_output, diff_stats) =
-                        fetch_diff_and_stats(&repo, &commit, highlighted)?;
+                        fetch_diff_and_stats(&repo, &commit, base.as_ref(), highlighted)?;
 
                     let oid = take_oid(commit.id)?;
 
@@ -889,23 +907,28 @@ impl CommitInner<'_> {
 fn fetch_diff_and_stats(
     repo: &gix::Repository,
     commit: &gix::Commit<'_>,
+    base: Option<&gix::Commit<'_>>,
     highlight: bool,
 ) -> Result<(String, String)> {
     const WIDTH: usize = 80;
 
     let current_tree = commit.tree().context("Couldn't get tree for the commit")?;
     let current_tree_id = current_tree.id;
-    let parent_tree = commit
-        .ancestors()
-        .first_parent_only()
-        .all()?
-        .nth(1)
-        .transpose()?
-        .map(|v| v.object())
-        .transpose()?
-        .map(|v| v.tree())
-        .transpose()?
-        .unwrap_or_else(|| repo.empty_tree());
+    let parent_tree = if let Some(base) = base {
+        base.tree().context("Couldn't get tree for the base commit")?
+    } else {
+        commit
+            .ancestors()
+            .first_parent_only()
+            .all()?
+            .nth(1)
+            .transpose()?
+            .map(|v| v.object())
+            .transpose()?
+            .map(|v| v.tree())
+            .transpose()?
+            .unwrap_or_else(|| repo.empty_tree())
+    };
 
     let mut diffs = Vec::new();
     let mut diff_output = String::new();
@@ -1399,7 +1422,7 @@ mod tests {
         let mut head = repo.head().unwrap();
         let commit = head.peel_to_commit_in_place().unwrap();
 
-        let (diff_output, diff_stats) = fetch_diff_and_stats(&repo, &commit, false).unwrap();
+        let (diff_output, diff_stats) = fetch_diff_and_stats(&repo, &commit, None, false).unwrap();
 
         assert!(diff_output.contains("diff --git a/README.md b/README.md"));
         assert!(diff_stats.contains("README.md | 0"));

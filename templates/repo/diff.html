@@ -1,3 +1,4 @@
+{% import "macros/link.html" as link %}
 {% extends "repo/base.html" %}
 
 {%- block head %}
@@ -9,6 +10,9 @@
 
 {% block content %}
 <h2>Diff</h2>
+{%- if let Some(base) = base %}
+<p>From <code>{{ base }}</code> to <a href="/{{ repo.display() }}/commit?id={{ commit.get().oid() }}{% call link::maybe_branch_suffix(branch) %}"><code>{{ commit.get().oid() }}</code></a>.</p>
+{%- endif %}
 <pre class="diff">{{ commit.diff_stats|safe }}
 {{ commit.diff|safe }}</pre>
 {% endblock %}
