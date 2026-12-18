@@ -390,9 +390,27 @@ impl OpenRepository {
         commit: &str,
         highlighted: bool,
     ) -> Result<Arc<Commit>, Arc<anyhow::Error>> {
-        let commit = ObjectId::from_str(commit)
-            .map_err(anyhow::Error::from)
-            .map_err(Arc::new)?;
+        // A commit id, or a branch or tag name (main, v1.0, tags/v1.0),
+        // peeled to its commit. Only refs: not the rest of rev-parse's
+        // syntax, some of which (`:/text`) searches the whole history.
+        let commit = match ObjectId::from_str(commit) {
+            Ok(id) => id,
+            Err(_) => {
+                let name = commit.to_string();
+                let this = self.clone();
+                tokio::task::spawn_blocking(move || -> Result<ObjectId> {
+                    let repo = this.repo.to_thread_local();
+                    let mut reference = repo
+                        .find_reference(name.as_str())
+                        .with_context(|| format!("No commit or ref called {name}"))?;
+                    Ok(reference.peel_to_commit()?.id)
+                })
+                .await
+                .context("Failed to join Tokio task")
+                .map_err(Arc::new)?
+                .map_err(Arc::new)?
+            }
+        };
 
         let git = self.git.clone();
 
