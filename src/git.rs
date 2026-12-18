@@ -953,8 +953,16 @@ fn fetch_diff_and_stats(
         let plus_str = "+".repeat(adjusted_addition_width);
         let minus_str = "-".repeat(adjusted_deletion_width);
 
+        // Highlighted stats are HTML: escape the file name, and pad it by
+        // its unescaped length so the columns still line up.
         let file = diff.path.as_str();
-        writeln!(diff_stats, " {file:max_file_name_length$} | {local_changes:max_change_length$} {plus_str}{minus_str}").unwrap();
+        let padding = " ".repeat(max_file_name_length.saturating_sub(file.len()));
+        if highlight {
+            write!(diff_stats, " {}{padding}", v_htmlescape::escape(file)).unwrap();
+        } else {
+            write!(diff_stats, " {file}{padding}").unwrap();
+        }
+        writeln!(diff_stats, " | {local_changes:max_change_length$} {plus_str}{minus_str}").unwrap();
     }
 
     for (i, (singular_desc, plural_desc, amount)) in [
@@ -1204,8 +1212,11 @@ impl<'a> SyntaxHighlightedDiffFormatter<'a> {
 
 impl DiffFormatter for SyntaxHighlightedDiffFormatter<'_> {
     fn file_header(&self, output: &mut String, data: Arguments<'_>) {
+        // The header holds file names, which are anything a commit says:
+        // escape them, this is HTML.
+        let header = data.to_string();
         write!(output, r#"<span class="diff-file-header">"#).unwrap();
-        write!(output, "{data}").unwrap();
+        write!(output, "{}", v_htmlescape::escape(&header)).unwrap();
         output.push_str("</span>\n");
     }
 
@@ -1217,6 +1228,7 @@ impl DiffFormatter for SyntaxHighlightedDiffFormatter<'_> {
         _left_content: &[u8],
         _right_content: &[u8],
     ) {
+        let (left, right) = (v_htmlescape::escape(left), v_htmlescape::escape(right));
         write!(output, "Binary files {left} and {right} differ").unwrap();
     }
 }
