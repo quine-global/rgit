@@ -27,6 +27,9 @@ pub struct View {
 #[derive(Deserialize)]
 pub struct UriQuery {
     pub id: Option<String>,
+    /// The diff page's other side, as cgit's: the diff is from id2 to id
+    /// (a commit id or a branch or tag name) instead of from id's parent.
+    pub id2: Option<String>,
     #[serde(rename = "h")]
     pub branch: Option<Arc<str>>,
 }
@@ -58,7 +61,7 @@ async fn fetch_commit(
     open_repo: Arc<OpenRepository>,
 ) -> Result<Arc<Commit>> {
     Ok(if let Some(commit) = commit_id {
-        open_repo.commit(commit, true).await?
+        open_repo.commit(commit, None, true).await?
     } else {
         Arc::new(open_repo.latest_commit(true).await?)
     })

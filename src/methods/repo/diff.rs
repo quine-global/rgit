@@ -27,6 +27,8 @@ pub struct View {
     pub repo: Repository,
     pub commit: Arc<Commit>,
     pub branch: Option<Arc<str>>,
+    /// `id2` as asked for: the diff is from it rather than the parent.
+    pub base: Option<String>,
 }
 
 pub async fn handle(
@@ -36,16 +38,23 @@ pub async fn handle(
     Query(query): Query<UriQuery>,
 ) -> Result<impl IntoResponse> {
     let open_repo = git.repo(repository_path, query.branch.clone()).await?;
-    let commit = if let Some(commit) = query.id {
-        open_repo.commit(&commit, true).await?
-    } else {
-        Arc::new(open_repo.latest_commit(true).await?)
+    let commit = match (query.id, query.id2.as_deref()) {
+        (Some(commit), base) => open_repo.commit(&commit, base, true).await?,
+        // No id: the latest commit, from the base if there is one.
+        (None, Some(base)) => {
+            let latest = open_repo.clone().latest_commit(false).await?;
+            open_repo
+                .commit(&latest.get().oid().to_string(), Some(base), true)
+                .await?
+        }
+        (None, None) => Arc::new(open_repo.latest_commit(true).await?),
     };
 
     Ok(into_response(View {
         repo,
         commit,
         branch: query.branch,
+        base: query.id2,
     }))
 }
 
@@ -56,7 +65,7 @@ pub async fn handle_plain(
 ) -> Result<Response> {
     let open_repo = git.repo(repository_path, query.branch).await?;
     let commit = if let Some(commit) = query.id {
-        open_repo.commit(&commit, false).await?
+        open_repo.commit(&commit, None, false).await?
     } else {
         Arc::new(open_repo.latest_commit(false).await?)
     };
