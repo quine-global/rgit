@@ -894,6 +894,7 @@ fn fetch_diff_and_stats(
     const WIDTH: usize = 80;
 
     let current_tree = commit.tree().context("Couldn't get tree for the commit")?;
+    let current_tree_id = current_tree.id;
     let parent_tree = commit
         .ancestors()
         .first_parent_only()
@@ -983,7 +984,18 @@ fn fetch_diff_and_stats(
         // its unescaped length so the columns still line up.
         let file = diff.path.as_str();
         let padding = " ".repeat(max_file_name_length.saturating_sub(file.len()));
-        if highlight {
+        if highlight && !diff.deleted {
+            // Relative (tree/…, from /<repo>/commit or /<repo>/diff): a
+            // commit's diff is cached by commit alone, so it can't name
+            // the repo, and the same commit can be in several.
+            write!(
+                diff_stats,
+                r#" <a href="tree/{}?id={current_tree_id}">{}</a>{padding}"#,
+                url_path(file),
+                v_htmlescape::escape(file)
+            )
+            .unwrap();
+        } else if highlight {
             write!(diff_stats, " {}{padding}", v_htmlescape::escape(file)).unwrap();
         } else {
             write!(diff_stats, " {file}{padding}").unwrap();
@@ -1026,6 +1038,8 @@ struct FileDiff {
     path: String,
     insertions: usize,
     deletions: usize,
+    /// Gone in the new tree: nothing to link to.
+    deleted: bool,
 }
 
 trait DiffFormatter {
@@ -1062,10 +1076,12 @@ impl<F: DiffFormatter + Callback> DiffBuilder<'_, F> {
             path: change.location().to_string(),
             insertions: 0,
             deletions: 0,
+            deleted: false,
         };
         let change = change.diff(self.resource_cache)?;
 
         let prep = change.resource_cache.prepare_diff()?;
+        diff.deleted = prep.new.id.is_null();
 
         self.formatter.file_header(
             self.output,
@@ -1271,6 +1287,21 @@ impl Callback for SyntaxHighlightedDiffFormatter<'_> {
     fn context(&mut self, data: &str, dst: &mut String) {
         self.write(dst, "context", data);
     }
+}
+
+/// A repository path for a URL's path: each byte that isn't unreserved
+/// (RFC 3986) or `/` percent-encoded, so `#`, `?`, `%`, spaces and quotes
+/// in a file name stay part of it (and out of the HTML around it).
+fn url_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/') {
+            out.push(char::from(byte));
+        } else {
+            write!(out, "%{byte:02X}").unwrap();
+        }
+    }
+    out
 }
 
 #[cfg(test)]
