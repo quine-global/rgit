@@ -1,0 +1,17 @@
+# Dependabot on the forge (quine-global/dependabot-core, forgejo/README.md):
+# Dependabot's version 2 format; every daily run checks everything (no
+# schedules yet). No github-actions entry: Dependabot reads
+# .github/workflows/, and this repo's are in .forgejo/workflows/.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    open-pull-requests-limit: 5
+    groups:
+      # Minor and patch updates together, one PR; majors on their own.
+      minor-and-patch:
+        update-types: [minor, patch]
+  # The Dockerfile's builder and runtime images (rust, debian).
+  - package-ecosystem: docker
+    directory: /
+    open-pull-requests-limit: 5
