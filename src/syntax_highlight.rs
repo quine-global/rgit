@@ -170,7 +170,7 @@ fn render_line_prefix(tag: bool, line_number: usize) -> String {
     format!("<span class='lnb'><a id='n{0}' href='#n{0}'>{0}</a></span><code>", line_number)
 }
 
-fn render_line_suffix(tag: bool, line_number: usize) -> String {
+fn render_line_suffix(tag: bool, _line_number: usize) -> String {
     if !tag {
         return "\n".to_string();
     }

@@ -51,7 +51,7 @@ pub async fn handle(
     // as a TODO.
     let repositories = fetched
         .iter()
-        .group_by(|(k, _)| memchr::memrchr(b'/', k.as_bytes()).map_or("", |idx| &k[..idx]));
+        .chunk_by(|(k, _)| memchr::memrchr(b'/', k.as_bytes()).map_or("", |idx| &k[..idx]));
 
     Ok(into_response(View {
         repositories: Either::Left(repositories.into_iter()).into(),

@@ -2,8 +2,11 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::Context;
 use askama::Template;
-use axum::{Extension, response::IntoResponse};
-use axum_extra::extract::Host;
+use axum::{
+    Extension,
+    http::{HeaderMap, Uri, header::HOST},
+    response::IntoResponse,
+};
 use rkyv::string::ArchivedString;
 
 use crate::{
@@ -29,8 +32,17 @@ pub struct View {
 pub async fn handle(
     Extension(repo): Extension<Repository>,
     Extension(db): Extension<Arc<rocksdb::DB>>,
-    Host(host): Host,
+    headers: HeaderMap,
+    uri: Uri,
 ) -> Result<impl IntoResponse> {
+    // For the clone URL. nginx passes the client's Host header through;
+    // axum_extra's Host extractor is deprecated (tokio-rs/axum#3442).
+    let host = headers
+        .get(HOST)
+        .and_then(|h| h.to_str().ok())
+        .or_else(|| uri.authority().map(|a| a.as_str()))
+        .unwrap_or_default()
+        .to_string();
     tokio::task::spawn_blocking(move || {
         let repository = crate::database::schema::repository::Repository::open(&db, &*repo)?
             .context("Repository does not exist")?;
