@@ -216,7 +216,9 @@ impl OpenRepository {
     pub async fn readme(
         self: Arc<Self>,
     ) -> Result<Option<(ReadmeFormat, Arc<str>)>, Arc<anyhow::Error>> {
-        const README_FILES: &[&str] = &["README.md", "README", "README.txt"];
+        // In this order, matched without regard to case (readme.md,
+        // Readme.md): the first of these that the tree has is shown.
+        const README_FILES: &[&str] = &["readme.md", "readme.markdown", "readme", "readme.txt"];
 
         let git = self.git.clone();
 
@@ -235,17 +237,27 @@ impl OpenRepository {
                     let commit = head.peel_to_commit().context(
                         "Couldn't find the commit that the HEAD of the repository refers to",
                     )?;
-                    let mut tree = commit
+                    let tree = commit
                         .tree()
                         .context("Couldn't get the tree that the HEAD refers to")?;
 
+                    // The top level's files; the tree is sorted bytewise, so
+                    // README.md comes before readme.md if both are there.
+                    let files: Vec<(String, ObjectId)> = tree
+                        .iter()
+                        .filter_map(Result::ok)
+                        .filter(|entry| entry.mode().is_blob())
+                        .map(|entry| (entry.filename().to_string(), entry.object_id()))
+                        .collect();
+
                     for name in README_FILES {
-                        let Some(tree_entry) = tree.peel_to_entry_by_path(name)? else {
+                        let Some((_, oid)) = files.iter().find(|(file, _)| file.eq_ignore_ascii_case(name))
+                        else {
                             continue;
                         };
 
-                        let Some(blob) = tree_entry
-                            .object()
+                        let Some(blob) = repo
+                            .find_object(*oid)
                             .ok()
                             .and_then(|v| v.try_into_blob().ok())
                         else {
@@ -256,7 +268,10 @@ impl OpenRepository {
                             continue;
                         };
 
-                        if Path::new(name).extension().and_then(OsStr::to_str) == Some("md") {
+                        if matches!(
+                            Path::new(name).extension().and_then(OsStr::to_str),
+                            Some("md" | "markdown")
+                        ) {
                             let value = parse_and_transform_markdown(content);
                             return Ok(Some((ReadmeFormat::Markdown, Arc::from(value))));
                         }
