@@ -12,7 +12,7 @@ members = ["tree-sitter-grammar-repository"]
 [dependencies]
 anyhow = "1.0"
 arc-swap = "1.7"
-askama = { version = "0.16.1", default-features = false, features = [
+askama = { version = "0.13.0", default-features = false, features = [
   "derive",
   "std",
 ] }
@@ -33,17 +33,14 @@ clap = { version = "4.5.37", default-features = false, features = [
   "help",
   "usage",
 ] }
-comrak = { version = "0.55.0", default-features = false }
+comrak = { version = "0.38.0", default-features = false }
 const-hex = "1.14"
 const_format = "0.2"
 flate2 = "1.0"
 futures-util = "0.3"
 globset = "0.4"
 percent-encoding = "2.3"
-gix = { version = "0.85", default-features = false, features = [
-  # Since gix 0.8x the object hash is a feature, and with default
-  # features off nothing picks one: git repos are SHA-1.
-  "sha1",
+gix = { version = "0.73", default-features = false, features = [
   "tracing",
   "parallel",
   "blob-diff",
