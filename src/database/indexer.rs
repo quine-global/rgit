@@ -36,11 +36,22 @@ use crate::{
 
 use super::schema::tree::{SortedTree, SortedTreeItem, Tree, TreeItem, TreeItemKind, TreeKey};
 
+/// How the indexer picks and walks repositories (the command line's
+/// `--scan-exclude` and `--max-commits-per-ref`).
+#[derive(Debug, Default)]
+pub struct IndexOptions {
+    /// Repositories whose path relative to the scan path matches are left out.
+    pub scan_exclude: globset::GlobSet,
+    /// Index only each branch's and tag's newest N commits.
+    pub max_commits_per_ref: Option<usize>,
+}
+
 pub fn run(
     scan_path: &Path,
     repository_list: Option<&Path>,
     db: &Arc<rocksdb::DB>,
     index_status: &IndexStatus,
+    options: &IndexOptions,
 ) {
     let span = info_span!("index_update");
     let _entered = span.enter();
@@ -51,8 +62,8 @@ pub fn run(
     // for each repository, and close / reopen the repo with gixoxide to avoid running out of available
     // slots. See codeberg.org/kallisti5/gitore/issues/22.
 
-    update_repository_metadata(scan_path, repository_list, db, index_status);
-    update_repository_reflog(scan_path, db.clone(), index_status);
+    update_repository_metadata(scan_path, repository_list, db, index_status, options);
+    update_repository_reflog(scan_path, db.clone(), index_status, options);
     update_repository_tags(scan_path, db.clone(), index_status);
 
     info!("Flushing to disk");
@@ -65,12 +76,13 @@ pub fn run(
     info!("Finished index update");
 }
 
-#[instrument(skip(db))]
+#[instrument(skip(db, index_status, options))]
 fn update_repository_metadata(
     scan_path: &Path,
     repository_list: Option<&Path>,
     db: &rocksdb::DB,
     index_status: &IndexStatus,
+    options: &IndexOptions,
 ) {
     let mut discovered = Vec::new();
     discover_repositories(scan_path, repository_list, &mut discovered);
@@ -80,6 +92,9 @@ fn update_repository_metadata(
         let Some(relative) = get_relative_path(scan_path, &repository_path) else {
             continue;
         };
+        if options.scan_exclude.is_match(relative) {
+            continue;
+        }
         let _repo_progress =
             RepositoryProgressGuard::new(index_status, &relative.display().to_string());
         let Some(git_repository) = open_discovered_repo(&repository_path) else {
@@ -168,7 +183,12 @@ fn find_last_committed_time(repo: &gix::Repository) -> Result<OffsetDateTime, an
 }
 
 #[instrument(skip(db))]
-fn update_repository_reflog(scan_path: &Path, db: Arc<rocksdb::DB>, index_status: &IndexStatus) {
+fn update_repository_reflog(
+    scan_path: &Path,
+    db: Arc<rocksdb::DB>,
+    index_status: &IndexStatus,
+    options: &IndexOptions,
+) {
     let repos = match Repository::fetch_all(&db) {
         Ok(v) => v,
         Err(error) => {
@@ -241,6 +261,7 @@ fn update_repository_reflog(scan_path: &Path, db: Arc<rocksdb::DB>, index_status
                 false,
                 &submodules,
                 index_status,
+                options.max_commits_per_ref,
             ) {
                 error!(%error, "Failed to update reflog for {relative_path}@{:?}", valid_references.last());
             }
@@ -252,7 +273,11 @@ fn update_repository_reflog(scan_path: &Path, db: Arc<rocksdb::DB>, index_status
     }
 }
 
+/// How big a write batch may grow before it is written out mid-chunk.
+const MAX_BATCH_BYTES: usize = 64 * 1024 * 1024;
+
 #[instrument(skip(reference, db_repository, db, git_repository))]
+#[allow(clippy::too_many_arguments)]
 fn branch_index_update(
     reference: &mut Reference<'_>,
     relative_path: &str,
@@ -262,6 +287,7 @@ fn branch_index_update(
     force_reindex: bool,
     submodules: &BTreeMap<PathBuf, Url>,
     index_status: &IndexStatus,
+    max_commits_per_ref: Option<usize>,
 ) -> Result<(), anyhow::Error> {
     info!("{}: Refreshing indexes", reference.name().shorten());
 
@@ -272,6 +298,29 @@ fn branch_index_update(
     }
 
     let commit = reference.peel_to_commit()?;
+
+    // A count with no commit at its end: the index lost writes (written
+    // without the write-ahead log, a killed process lost whatever RocksDB
+    // hadn't flushed yet, and the branch's pages said "Branch not found"
+    // until it moved). Start this branch over.
+    if !force_reindex && commit_tree.len()? > 0 && commit_tree.fetch_latest_one()?.is_none() {
+        warn!(
+            "{}: index has a commit count but not its commits, reindexing",
+            reference.name().shorten()
+        );
+
+        return branch_index_update(
+            reference,
+            relative_path,
+            db_repository,
+            db,
+            git_repository,
+            true,
+            submodules,
+            index_status,
+            max_commits_per_ref,
+        );
+    }
 
     let latest_indexed = if let Some(latest_indexed) = commit_tree.fetch_latest_one()? {
         if commit.id().as_bytes() == latest_indexed.get().hash.as_slice() {
@@ -293,8 +342,13 @@ fn branch_index_update(
     let mut new_revs = Vec::new();
     let mut seen = latest_indexed.is_none();
 
-    // Walk newest-to-oldest and only retain commits we actually need to index.
-    for rev in git_repository.rev_walk([commit.id()]).all()? {
+    // Walk newest-to-oldest and only retain commits we actually need to index;
+    // with a cap, at most the newest N.
+    for rev in git_repository
+        .rev_walk([commit.id()])
+        .all()?
+        .take(max_commits_per_ref.unwrap_or(usize::MAX))
+    {
         let rev = rev?;
         if let Some(latest_indexed) = &latest_indexed {
             if rev.id.as_bytes() == latest_indexed.get().hash.as_slice() {
@@ -341,10 +395,20 @@ fn branch_index_update(
                 &mut batch,
             )?;
             i += 1;
+
+            // A commit whose tree gains or loses a path indexes every path in
+            // it: 150k in LLVM, so 250 such commits held in one batch came to
+            // 14 GB. Write out early once the batch is big.
+            if batch.size_in_bytes() >= MAX_BATCH_BYTES {
+                commit_tree.update_counter(tree_len + i, &mut batch)?;
+                db.write(std::mem::take(&mut batch))?;
+            }
         }
         index_status.update_reference_progress(processed_commits, i);
         commit_tree.update_counter(tree_len + i, &mut batch)?;
-        db.write_without_wal(batch)?;
+        // Through the write-ahead log: a batch's commits and its count land
+        // together even if the process is killed before RocksDB flushes.
+        db.write(batch)?;
     }
 
     if !seen && !force_reindex {
@@ -362,6 +426,7 @@ fn branch_index_update(
             true,
             submodules,
             index_status,
+            max_commits_per_ref,
         );
     }
 
@@ -647,7 +712,7 @@ fn tag_index_update(
             &mut HashMap::new(),
             submodules,
         )?;
-        tag_tree.db.write_without_wal(batch)?;
+        tag_tree.db.write(batch)?;
         Some(tree_id)
     } else {
         None

@@ -220,6 +220,19 @@ pub struct Args {
     /// Configure an optional bug tracker prefix URL to link ticket numbers to (#XYZ)
     #[clap(long, env = "BUG_TRACKER_PREFIX")]
     bug_tracker_prefix: Option<String>,
+    /// Leave out repositories whose path relative to `scan_path` matches this glob (eg.
+    /// `mirrors/*` or `**/*-private.git`; `*` doesn't cross `/`). May be given more than once.
+    ///
+    /// A repository already in the index stays listed until the index is rebuilt.
+    #[clap(long = "scan-exclude", value_name = "GLOB")]
+    scan_exclude: Vec<String>,
+    /// Index only the most recent N commits of each branch and tag (default: all of them).
+    ///
+    /// Every branch and tag gets its own index of its history, so a big repository with many
+    /// of them (LLVM: 610k commits, 1,543 branches and tags) takes hours and tens of GB to
+    /// index in full. Older commits than the indexed ones aren't listed.
+    #[clap(long, env = "MAX_COMMITS_PER_REF")]
+    max_commits_per_ref: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -269,12 +282,29 @@ async fn main() -> Result<(), anyhow::Error> {
     let db = open_db(&args)?;
     let index_status = Arc::new(IndexStatus::default());
 
+    let index_options = {
+        let mut scan_exclude = globset::GlobSetBuilder::new();
+        for pattern in &args.scan_exclude {
+            scan_exclude.add(
+                globset::GlobBuilder::new(pattern)
+                    .literal_separator(true)
+                    .build()
+                    .with_context(|| format!("Invalid --scan-exclude glob {pattern:?}"))?,
+            );
+        }
+        crate::database::indexer::IndexOptions {
+            scan_exclude: scan_exclude.build()?,
+            max_commits_per_ref: args.max_commits_per_ref,
+        }
+    };
+
     let indexer_wakeup_task = run_indexer(
         db.clone(),
         args.scan_path.clone(),
         args.repository_list.clone(),
         args.refresh_interval,
         index_status.clone(),
+        index_options,
     );
 
     let css = {
@@ -447,6 +477,7 @@ async fn run_indexer(
     repository_list: Option<PathBuf>,
     refresh_interval: RefreshInterval,
     index_status: Arc<IndexStatus>,
+    index_options: crate::database::indexer::IndexOptions,
 ) -> Result<(), tokio::task::JoinError> {
     let (indexer_wakeup_send, mut indexer_wakeup_recv) = mpsc::channel(10);
 
@@ -469,6 +500,7 @@ async fn run_indexer(
                     repository_list.as_deref(),
                     &db,
                     &index_status,
+                    &index_options,
                 );
             }
             info!("Finished periodic index");

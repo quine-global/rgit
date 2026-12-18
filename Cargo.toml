@@ -38,6 +38,7 @@ const-hex = "1.14"
 const_format = "0.2"
 flate2 = "1.0"
 futures-util = "0.3"
+globset = "0.4"
 percent-encoding = "2.3"
 gix = { version = "0.73", default-features = false, features = [
   "tracing",
