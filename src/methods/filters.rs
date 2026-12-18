@@ -70,6 +70,11 @@ impl<const N: usize> Display for DisplayHexBuffer<N> {
     }
 }
 
+/// A path for a link's URL, each part percent-encoded (`#`, `?`, spaces).
+pub fn urlpath(s: impl Display) -> Result<String, askama::Error> {
+    Ok(crate::git::url_path(&s.to_string()))
+}
+
 pub fn hex(s: &[u8; 20]) -> Result<DisplayHexBuffer<20>, askama::Error> {
     let mut buf = const_hex::Buffer::new();
     buf.format(s);

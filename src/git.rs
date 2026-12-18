@@ -1315,7 +1315,7 @@ impl Callback for SyntaxHighlightedDiffFormatter<'_> {
 /// A repository path for a URL's path: each byte that isn't unreserved
 /// (RFC 3986) or `/` percent-encoded, so `#`, `?`, `%`, spaces and quotes
 /// in a file name stay part of it (and out of the HTML around it).
-fn url_path(path: &str) -> String {
+pub fn url_path(path: &str) -> String {
     let mut out = String::with_capacity(path.len());
     for byte in path.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/') {

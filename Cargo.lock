@@ -830,6 +830,7 @@ dependencies = [
  "memchr",
  "moka",
  "path-clean",
+ "percent-encoding",
  "rand",
  "rkyv",
  "rocksdb",
