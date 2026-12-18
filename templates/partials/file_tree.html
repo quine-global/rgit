@@ -4,7 +4,7 @@
 	{% match item -%}
     {% when ArchivedSortedTreeItem::File -%}
     <div class="dropdown-label">
-        <a class="link{% if next_repo_path.is_some() %} selected{% endif %}" href="/{{ base.display() }}/tree{{ path_stack }}/{{ name.0 }}{{ query }}">📄 {{ name.0 }}</a>
+        <a class="link{% if next_repo_path.is_some() %} selected{% endif %}" href="/{{ base.display() }}/tree{{ path_stack|urlpath }}/{{ name.0|urlpath }}{{ query }}">📄 {{ name.0 }}</a>
     </div>
 
     {% when ArchivedSortedTreeItem::Directory with (inner) -%}
@@ -14,7 +14,7 @@
             <div class="dropdown-toggle"><span>›</span></div>
             <span class="sr-only">Open directory</span>
         </label>
-        <a class="link" href="/{{ base.display() }}/tree{{ path_stack }}/{{ name.0 }}{{ query }}">📁 {{ name.0 }}</a>
+        <a class="link" href="/{{ base.display() }}/tree{{ path_stack|urlpath }}/{{ name.0|urlpath }}{{ query }}">📁 {{ name.0 }}</a>
     </div>
 
     <div class="dropdown-content">

@@ -35,11 +35,11 @@
           {% match item.get().kind -%}
           {%- when ArchivedTreeItemKind::Tree -%}
           <td>
-            <pre><a class="nested-tree" href="/{{ repo.display() }}/tree/{{ name.get() }}{{ query }}">{{ local_name }}</a></pre>
+            <pre><a class="nested-tree" href="/{{ repo.display() }}/tree/{{ name.get()|urlpath }}{{ query }}">{{ local_name }}</a></pre>
           </td>
           {%- when ArchivedTreeItemKind::File -%}
           <td>
-            <pre><a href="/{{ repo.display() }}/tree/{{ name.get() }}{{ query }}">{{ local_name }}</a></pre>
+            <pre><a href="/{{ repo.display() }}/tree/{{ name.get()|urlpath }}{{ query }}">{{ local_name }}</a></pre>
           </td>
           {%- when ArchivedTreeItemKind::Submodule with (submodule) -%}
           <td>

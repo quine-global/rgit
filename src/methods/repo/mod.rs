@@ -51,11 +51,19 @@ pub async fn service(mut request: Request<Body>) -> Response {
         .get::<Arc<PathBuf>>()
         .expect("scan_path missing");
 
+    // Decoded: browsers send a space in a file's name as %20, and rgit
+    // matched the encoded form, so such files couldn't be opened.
+    let Ok(decoded) = percent_encoding::percent_decode_str(request.uri().path()).decode_utf8()
+    else {
+        return RepositoryNotFound.into_response();
+    };
+    let decoded = decoded.into_owned();
+
     let ParsedUri {
         uri,
         child_path,
         action,
-    } = parse_uri(request.uri().path().trim_matches('/'));
+    } = parse_uri(decoded.trim_matches('/'));
 
     let uri = Path::new(uri).clean();
     let path = scan_path.join(&uri);
