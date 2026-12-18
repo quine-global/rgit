@@ -41,6 +41,9 @@ futures-util = "0.3"
 globset = "0.4"
 percent-encoding = "2.3"
 gix = { version = "0.85", default-features = false, features = [
+  # Since gix 0.8x the object hash is a feature, and with default
+  # features off nothing picks one: git repos are SHA-1.
+  "sha1",
   "tracing",
   "parallel",
   "blob-diff",
