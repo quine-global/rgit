@@ -509,9 +509,20 @@ fn resolve_commit_id(
         return ObjectId::from_str(commit).context("Invalid commit hash");
     }
 
+    // A branch or tag name (main, v1.0, tags/v1.0), peeled to its commit;
+    // like git, a ref wins over a commit hash it also abbreviates. Only
+    // refs: not the rest of rev-parse's syntax, some of which (`:/text`)
+    // searches the whole history.
+    if let Ok(mut reference) = repo.find_reference(commit) {
+        return Ok(reference
+            .peel_to_commit()
+            .with_context(|| format!("'{commit}' doesn't point to a commit"))?
+            .id);
+    }
+
     anyhow::ensure!(
         commit.len() >= 6,
-        "Commit hashes must be at least 6 characters long"
+        "No branch or tag called '{commit}', and commit hashes must be at least 6 characters long"
     );
 
     let prefix = gix::hash::Prefix::from_hex(commit).context("Invalid commit hash")?;
