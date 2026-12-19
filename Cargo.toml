@@ -39,7 +39,7 @@ flate2 = "1.0"
 futures-util = "0.3"
 globset = "0.4"
 percent-encoding = "2.3"
-gix = { version = "0.73", default-features = false, features = [
+gix = { version = "0.85", default-features = false, features = [
   "tracing",
   "parallel",
   "blob-diff",
